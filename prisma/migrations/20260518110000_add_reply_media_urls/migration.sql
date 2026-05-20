@@ -1,0 +1,2 @@
+ALTER TABLE "Reply"
+ADD COLUMN "mediaUrls" TEXT[] DEFAULT ARRAY[]::TEXT[];

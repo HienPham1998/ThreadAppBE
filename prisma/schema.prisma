@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ActivityType {
+  like
+  reply
+  follow
+  follow_request
+  mention
+  verified
+}
+
+enum Platform {
+  ios
+  android
+}
+
+enum FollowRequestStatus {
+  pending
+  accepted
+  hidden
+  rejected
+}
+
+model User {
+  id         String   @id @default(uuid())
+  googleSub  String?  @unique
+  email      String?
+  passwordHash String
+  displayName String
+  username   String   @unique
+  avatarUrl  String?
+  bio        String   @default("")
+  followerCount String @default("0")
+  profileLink String?
+  isPrivate Boolean @default(false)
+  isVerified Boolean @default(false)
+  hasStory   Boolean @default(false)
+  isStorySeen Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  posts          Post[]      @relation("UserPosts")
+  replies        Reply[]     @relation("UserReplies")
+  likes          Like[]
+  replyLikes     ReplyLike[]
+  following      Follow[]    @relation("Follower")
+  followers      Follow[]    @relation("Following")
+  followRequestsSent FollowRequest[] @relation("FollowRequestRequester")
+  followRequestsReceived FollowRequest[] @relation("FollowRequestTarget")
+  sessions       Session[]
+  activities     Activity[]  @relation("ActivityOwner")
+  actorActivities Activity[] @relation("ActivityActor")
+  pushTokens     PushToken[]
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  refreshToken String   @unique
+  accessToken  String   @unique
+  userId       String
+  deviceId     String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Post {
+  id         String   @id @default(uuid())
+  authorId   String
+  content    String
+  mediaUrls  String[] @default([])
+  likeCount  Int      @default(0)
+  replyCount Int      @default(0)
+  repostCount Int     @default(0)
+  createdAt  DateTime @default(now())
+
+  author     User       @relation("UserPosts", fields: [authorId], references: [id], onDelete: Cascade)
+  replies    Reply[]
+  likes      Like[]
+  activities Activity[]
+
+  @@index([createdAt])
+  @@index([authorId, createdAt])
+}
+
+model Reply {
+  id        String   @id @default(uuid())
+  postId    String
+  authorId  String
+  content   String
+  mediaUrls String[] @default([])
+  likeCount Int      @default(0)
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation("UserReplies", fields: [authorId], references: [id], onDelete: Cascade)
+  likes  ReplyLike[]
+
+  @@index([postId, createdAt])
+}
+
+model Like {
+  id        String   @id @default(uuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@index([userId])
+}
+
+model ReplyLike {
+  id        String   @id @default(uuid())
+  replyId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  reply Reply @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([replyId, userId])
+  @@index([userId])
+}
+
+model Follow {
+  id          String   @id @default(uuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+}
+
+model FollowRequest {
+  id          String              @id @default(uuid())
+  requesterId String
+  targetId    String
+  status      FollowRequestStatus @default(pending)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  requester  User       @relation("FollowRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  target     User       @relation("FollowRequestTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@unique([requesterId, targetId])
+  @@index([targetId, status, createdAt])
+}
+
+model Activity {
+  id           String       @id @default(uuid())
+  userId       String
+  actorId      String
+  type         ActivityType
+  targetPostId String?
+  followRequestId String?
+  isRead       Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+
+  user       User @relation("ActivityOwner", fields: [userId], references: [id], onDelete: Cascade)
+  actor      User @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Cascade)
+  targetPost Post? @relation(fields: [targetPostId], references: [id], onDelete: Cascade)
+  followRequest FollowRequest? @relation(fields: [followRequestId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
+model PushToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String
+  platform  Platform
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, token])
+}
